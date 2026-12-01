@@ -1,19 +1,223 @@
 <!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-        <title>TypeScript Web Template | ITS Incom</title>
-    </head>
-    <body>
-        <noscript>
-            <strong>
-                We're sorry but this application doesn't work properly without JavaScript enabled.<br />
-                Please enable it to continue.
-            </strong>
-        </noscript>
-        <div id="app"></div>
-        <script type="module" src="/src/main.ts"></script>
-    </body>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Arena D&D</title>
+  <style>
+    body { font-family: monospace; max-width: 780px; margin: 20px auto; padding: 10px; }
+    .box { border: 1px solid #333; padding: 15px; margin-bottom: 10px; }
+    .row { display: flex; gap: 15px; }
+    .col { flex: 1; min-width: 0; border: 1px solid #888; padding: 10px; transition: background-color 0.2s, border-color 0.2s; }
+    input, select { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+    button { margin-right: 6px; margin-bottom: 6px; cursor: pointer; }
+    .hidden { display: none; }
+    #log { height: 210px; overflow-y: auto; background: #f4f4f4; padding: 10px; border: 1px solid #ccc; }
+    .hotkeys-hint { font-size: 12px; color: #555; margin-top: 4px; }
+
+    /* Barra della Vita */
+    .hp-bar-bg {
+      width: 100%;
+      height: 20px;
+      background-color: #ddd;
+      border: 1px solid #555;
+      position: relative;
+      margin: 6px 0;
+    }
+    .hp-bar-fill {
+      height: 100%;
+      background-color: #2ecc71;
+      transition: width 0.25s ease;
+    }
+    .hp-bar-text {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      text-align: center;
+      line-height: 20px;
+      font-weight: bold;
+      font-size: 12px;
+      color: #000;
+    }
+    .stat-row {
+      margin: 6px 0;
+      font-size: 14px;
+      word-wrap: break-word;
+    }
+    .boost-box {
+      background: #fafafa;
+      border: 1px dashed #666;
+      padding: 8px 10px;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+    .loot-box {
+      background: #fff8e7;
+      border: 2px solid #d35400;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .event-box {
+      background: #eef6ff;
+      border: 2px solid #2980b9;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .summary-box {
+      background: #f9f9f9;
+      border: 1px solid #444;
+      padding: 10px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    .debug-box {
+      background: #f3eef8;
+      border: 1px dashed #7d3c98;
+      padding: 8px 10px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+
+    /* Feedback visivo e Badge */
+    .hit-hp { border: 2px solid #e74c3c; background-color: #fdecea; }
+    .hit-shield { border: 2px solid #3498db; background-color: #eaf4fc; }
+    .hit-heal { border: 2px solid #2ecc71; background-color: #eafaf1; }
+    .boss-badge {
+      background: #c0392b;
+      color: #fff;
+      padding: 2px 6px;
+      font-size: 11px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
+    .poison-badge {
+      background: #27ae60;
+      color: #fff;
+      padding: 2px 6px;
+      font-size: 11px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
+    .affix-badge {
+      background: #6c3483;
+      color: #fff;
+      padding: 2px 6px;
+      font-size: 11px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SETUP -->
+  <div id="setup" class="box">
+    <h2>Arena D&D</h2>
+    <p id="record-setup">🏆 Record Modalità Infinita: <b>0</b> uccisioni</p>
+    <button id="btn-reset-record" type="button">Azzera Record</button>
+    <br><br>
+
+    <label>Modalità:</label>
+    <select id="mode">
+      <option value="cpu">1 vs CPU</option>
+      <option value="pvp">1 vs 1 Locale</option>
+      <option value="endless">Modalità Infinita (Mostri)</option>
+    </select>
+
+    <div class="row">
+      <div class="col">
+        <h4>Giocatore 1</h4>
+        <input type="text" id="p1-name" value="Eroe 1">
+        <select id="p1-class">
+          <option value="warrior">Guerriero (HP 45 | 1d8+2 | Dif 8 | Ab: Spezzascudo)</option>
+          <option value="berserker">Berserker (HP 50 | 1d12+1 | Dif 5 | Ab: Furia Cieca)</option>
+          <option value="paladin">Paladino (HP 40 | 1d6+1 | Dif 10 | Ab: Luce Sacra)</option>
+          <option value="rogue">Ladro (HP 35 | 1d8+1 | Dif 6 | Crit 35% | Ab: Veleno)</option>
+          <option value="mage">Mago (HP 32 | 1d6+2 | Dif 4 | Crit 25% | Ab: Dardo Arcano)</option>
+          <option value="ranger">Arciere (HP 38 | 1d8+2 | Dif 5 | Crit 30% | Ab: Tiro Preciso)</option>
+          <option value="cleric">Chierico (HP 42 | 1d6+1 | Dif 8 | Crit 15% | Ab: Punizione Divina)</option>
+          <option value="darkknight">Cavaliere Nero (HP 46 | 1d10+1 | Dif 6 | Crit 20% | Ab: Fendente Oscuro)</option>
+        </select>
+      </div>
+
+      <div class="col">
+        <h4>Giocatore 2 (Ignorato in Infinita)</h4>
+        <input type="text" id="p2-name" value="Nemico">
+        <select id="p2-class">
+          <option value="warrior">Guerriero (HP 45 | 1d8+2 | Dif 8 | Ab: Spezzascudo)</option>
+          <option value="berserker" selected>Berserker (HP 50 | 1d12+1 | Dif 5 | Ab: Furia Cieca)</option>
+          <option value="paladin">Paladino (HP 40 | 1d6+1 | Dif 10 | Ab: Luce Sacra)</option>
+          <option value="rogue">Ladro (HP 35 | 1d8+1 | Dif 6 | Crit 35% | Ab: Veleno)</option>
+          <option value="mage">Mago (HP 32 | 1d6+2 | Dif 4 | Crit 25% | Ab: Dardo Arcano)</option>
+          <option value="ranger">Arciere (HP 38 | 1d8+2 | Dif 5 | Crit 30% | Ab: Tiro Preciso)</option>
+          <option value="cleric">Chierico (HP 42 | 1d6+1 | Dif 8 | Crit 15% | Ab: Punizione Divina)</option>
+          <option value="darkknight">Cavaliere Nero (HP 46 | 1d10+1 | Dif 6 | Crit 20% | Ab: Fendente Oscuro)</option>
+        </select>
+      </div>
+    </div>
+    <br>
+    <button id="btn-start">Inizia</button>
+  </div>
+
+  <!-- BATTAGLIA -->
+  <div id="battle" class="box hidden">
+    <div class="row">
+      <div class="col" id="info-p1"></div>
+      <div class="col" id="info-p2"></div>
+    </div>
+
+    <div id="boost-panel" class="boost-box hidden"></div>
+
+    <!-- SCELTA BOTTINO (MODALITÀ INFINITA) -->
+    <div id="loot-panel" class="loot-box hidden">
+      <div id="loot-title"><b>🎁 Scegli un Bottino:</b></div>
+      <br>
+      <button id="loot-atk">+Atk</button>
+      <button id="loot-hp">+HP Max</button>
+      <button id="loot-def">+Dif Max</button>
+      <button id="loot-crit">+Critico</button>
+      <button id="loot-elixir">Elisir</button>
+      <button id="loot-ap">+1 PA Max</button>
+    </div>
+
+    <!-- EVENTO CASUALE TRA I MOSTRI -->
+    <div id="event-panel" class="event-box hidden">
+      <div><b>✨ Incontro Casuale sul Cammino!</b></div>
+      <p id="event-desc">Scegli come reagire prima del prossimo scontro:</p>
+      <button id="event-opt1">Fonte Cristallina (+15 HP, +4 Dif)</button>
+      <button id="event-opt2">Altare del Sangue (-6 HP, +2 Atk Bonus)</button>
+      <button id="event-opt3">Pietra del Tempo (PA al massimo)</button>
+      <button id="event-opt4">Mercante Errante (-10 HP, +1 Elisir)</button>
+      <button id="event-opt5">Cassa Maledetta (50% +3 Atk / 50% -10 HP)</button>
+    </div>
+
+    <h3 id="turn-text"></h3>
+
+    <div id="actions">
+      <button id="btn-atk">Attacca (1 PA)</button>
+      <button id="btn-def">Difesa (1 PA)</button>
+      <button id="btn-heal">Cura (1 PA)</button>
+      <button id="btn-skill">Abilità Speciale (2 PA)</button>
+      <button id="btn-pass">Passa Turno</button>
+      <div class="hotkeys-hint">Tasti rapidi: [1] Attacca | [2] Difesa | [3] Cura | [4] Abilità | [5 / P] Passa Turno</div>
+    </div>
+
+    <h4>Log:</h4>
+    <div id="log"></div>
+
+    <div id="end-summary" class="summary-box hidden"></div>
+
+    <div id="debug-panel" class="debug-box">
+      <b>🛠️ Debug Rapido:</b>
+      <button id="dbg-kill" type="button">+1 Kill (Bottino)</button>
+      <button id="dbg-boss" type="button">Salta al Prossimo Boss</button>
+      <button id="dbg-event" type="button">Apri Evento</button>
+    </div>
+
+    <br>
+    <button id="btn-reset" class="hidden">Nuova Partita</button>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
 </html>
