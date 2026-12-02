@@ -371,7 +371,6 @@ function applyDamage(
         appendLog(`${label}: <b>scudo assorbe tutto!</b> Difesa di ${target.name} scende a ${target.def}.`);
     }
 
-    // Riflesso dell'affisso [Spinato] se il nemico subisce danno diretto agli HP
     if (directHpHit && targetSlot === 2 && !state.isBoss && target.affix === "Spinato" && target.hp > 0)
     {
         const thornsDmg = 2;
@@ -380,7 +379,6 @@ function applyDamage(
         appendLog(`🌵 ${target.name} [Spinato] riflette <b>${thornsDmg} danni</b> su ${attacker.name}!`);
     }
 
-    // Furto vita dell'affisso [Vampirico] quando il nemico colpisce direttamente gli HP
     if (directHpHit && attackerSlot === 2 && !state.isBoss && attacker.affix === "Vampirico" && attacker.hp > 0)
     {
         const beforeHeal = attacker.hp;
@@ -514,11 +512,13 @@ function performSkill(userSlot: PlayerSlot): void
     }
 
     user.ap -= 2;
+    const killScale = state.isEndless ? Math.floor(state.stats.kills / 3) : 0;
+    const bossScale = state.isEndless ? state.stats.bossesKilled : 0;
 
     switch (user.classKey)
     {
         case "warrior": {
-            const dmg = rollDice(user.atkDice) + user.atkBonus + 5;
+            const dmg = rollDice(user.atkDice) + user.atkBonus + 5 + killScale * 2;
             applyDamage(
                 targetSlot,
                 dmg,
@@ -529,7 +529,7 @@ function performSkill(userSlot: PlayerSlot): void
             break;
         }
         case "berserker": {
-            const dmg = rollDice(12) + user.atkBonus * 2 + 3;
+            const dmg = rollDice(12) + user.atkBonus * 2 + 3 + killScale * 2;
             applyDamage(
                 targetSlot,
                 dmg,
@@ -540,8 +540,8 @@ function performSkill(userSlot: PlayerSlot): void
             break;
         }
         case "paladin": {
-            const healAmt = rollDice(user.healDice) + 4;
-            const shieldAmt = 5;
+            const healAmt = rollDice(user.healDice) + 4 + killScale * 2;
+            const shieldAmt = 5 + killScale + bossScale;
             user.hp = Math.min(user.maxHp, user.hp + healAmt);
             user.def = Math.min(user.maxDef, user.def + shieldAmt);
             flashCard(userSlot, "heal");
@@ -556,7 +556,7 @@ function performSkill(userSlot: PlayerSlot): void
             return;
         }
         case "mage": {
-            const dmg = rollDice(user.atkDice) + user.atkBonus + 3;
+            const dmg = rollDice(user.atkDice) + user.atkBonus + 3 + killScale * 2;
             applyDamage(
                 targetSlot,
                 dmg,
@@ -567,7 +567,7 @@ function performSkill(userSlot: PlayerSlot): void
             break;
         }
         case "ranger": {
-            const dmg = rollDice(user.atkDice) * 2 + user.atkBonus + 2;
+            const dmg = rollDice(user.atkDice) * 2 + user.atkBonus + 2 + killScale * 2;
             if (userSlot === 1) { state.stats.totalCritsLanded++; }
             applyDamage(
                 targetSlot,
@@ -579,30 +579,41 @@ function performSkill(userSlot: PlayerSlot): void
             break;
         }
         case "cleric": {
-            const dmg = rollDice(8) + user.atkBonus + 2;
-            user.hp = Math.min(user.maxHp, user.hp + 5);
-            flashCard(userSlot, "heal");
-            applyDamage(targetSlot, dmg, `✝️ <b>${user.name} usa Punizione Divina!</b> (+5 HP)`, userSlot === 1, false);
-            break;
-        }
-        case "darkknight": {
-            const dmg = rollDice(10) + user.atkBonus + 4;
-            user.hp = Math.min(user.maxHp, user.hp + 4);
+            const dmg = rollDice(8) + user.atkBonus + 2 + killScale * 2;
+            const selfHeal = 5 + killScale;
+            user.hp = Math.min(user.maxHp, user.hp + selfHeal);
             flashCard(userSlot, "heal");
             applyDamage(
                 targetSlot,
                 dmg,
-                `🌑 <b>${user.name} usa Fendente Oscuro!</b> (assorbe 4 HP)`,
+                `✝️ <b>${user.name} usa Punizione Divina!</b> (+${selfHeal} HP)`,
+                userSlot === 1,
+                false
+            );
+            break;
+        }
+        case "darkknight": {
+            const dmg = rollDice(10) + user.atkBonus + 4 + killScale * 2;
+            const drainAmt = 4 + killScale;
+            user.hp = Math.min(user.maxHp, user.hp + drainAmt);
+            flashCard(userSlot, "heal");
+            applyDamage(
+                targetSlot,
+                dmg,
+                `🌑 <b>${user.name} usa Fendente Oscuro!</b> (assorbe ${drainAmt} HP)`,
                 userSlot === 1,
                 false
             );
             break;
         }
         default: {
-            const dmg = rollDice(user.atkDice) + user.atkBonus;
-            target.poisonTurns = 2;
+            const dmg = rollDice(user.atkDice) + user.atkBonus + killScale * 2;
+            target.poisonTurns = state.isEndless && state.stats.kills >= 9 ? 3 : 2;
             applyDamage(targetSlot, dmg, `🗡️ <b>${user.name} usa Lama Avvelenata!</b>`, userSlot === 1, false);
-            appendLog("☠️ Il bersaglio è <b>avvelenato per 2 turni</b> (3 danni a turno)!");
+            appendLog(
+                `☠️ Il bersaglio è <b>avvelenato per ${target.poisonTurns} turni</b> ` +
+                "(3 danni a turno)!"
+            );
             break;
         }
     }
@@ -616,10 +627,17 @@ function performSkill(userSlot: PlayerSlot): void
 function performDefend(slot: PlayerSlot): void
 {
     const fighter = getFighter(slot);
-    fighter.def = Math.min(fighter.maxDef, fighter.def + 5);
+    const killScale = state.isEndless && slot === 1 ? Math.floor(state.stats.kills / 3) : 0;
+    const bossScale = state.isEndless && slot === 1 ? state.stats.bossesKilled : 0;
+    const shieldGain = 5 + killScale * 2 + bossScale * 2;
+
+    fighter.def = Math.min(fighter.maxDef, fighter.def + shieldGain);
     fighter.ap--;
     flashCard(slot, "shield");
-    appendLog(`🛡️ ${fighter.name} rinforza lo scudo (Difesa sale a <b>${fighter.def}/${fighter.maxDef}</b>).`);
+    appendLog(
+        `🛡️ ${fighter.name} rinforza lo scudo di +${shieldGain} ` +
+        `(Difesa sale a <b>${fighter.def}/${fighter.maxDef}</b>).`
+    );
 
     if (!checkKoOrAdvance(slot))
     {
@@ -630,8 +648,11 @@ function performDefend(slot: PlayerSlot): void
 function performHeal(slot: PlayerSlot): void
 {
     const fighter = getFighter(slot);
-    const extra = slot === 1 ? 2 : 0;
+    const killScale = state.isEndless ? Math.floor(state.stats.kills / 3) : 0;
+    const bossScale = state.isEndless && slot === 1 ? state.stats.bossesKilled : 0;
+    const extra = slot === 1 ? 2 + killScale * 3 + bossScale * 2 : Math.floor(killScale * 1.5);
     const amount = rollDice(fighter.healDice) + extra;
+
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
     fighter.ap--;
     flashCard(slot, "heal");
@@ -732,8 +753,6 @@ function runCpuTurn(): void
 
     }, 850);
 }
-
-// --- STRUMENTI DI DEBUG RAPIDO ---
 
 function debugTriggerLoot(): void
 {
